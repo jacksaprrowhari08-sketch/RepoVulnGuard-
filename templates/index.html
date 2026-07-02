@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RepoVulnGuard - Dependency & Vulnerability Analysis</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>RepoVulnGuard</h1>
+            <p class="subtitle">GitHub Repository Dependency & Vulnerability Analysis System</p>
+        </header>
+
+        <section class="search-box">
+            <form method="POST">
+                <label for="organization">GitHub Organization Name:</label>
+                <div class="input-group">
+                    <input type="text" id="organization" name="organization"
+                           placeholder="e.g., google, facebook, microsoft"
+                           value="{{ request.form.get('organization', '') }}"
+                           required pattern="[a-zA-Z0-9][a-zA-Z0-9\-]*">
+                    <button type="submit">Analyze</button>
+                </div>
+                <small>Enter a public GitHub organization name to scan its repositories</small>
+            </form>
+        </section>
+
+        {% if error %}
+        <section class="error-box">
+            <h3>Error</h3>
+            <p>{{ error }}</p>
+        </section>
+        {% endif %}
+
+        {% if result %}
+        <section class="results">
+
+            <div class="card summary-card">
+                <h2>Summary</h2>
+                <div class="stats">
+                    <div class="stat">
+                        <span class="stat-value">{{ result.repositories | length }}</span>
+                        <span class="stat-label">Repositories</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-value">{{ result.evaluation.total_dependencies }}</span>
+                        <span class="stat-label">Dependencies</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-value">{{ result.evaluation.vulnerable_libraries }}</span>
+                        <span class="stat-label">Vulnerable</span>
+                    </div>
+                    <div class="stat">
+                        <span class="stat-value">{{ result.evaluation.overall_accuracy }}%</span>
+                        <span class="stat-label">Accuracy</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>Repositories Analyzed</h2>
+                <p class="org-name">Organization: <strong>{{ result.organization }}</strong></p>
+                <ul class="repo-list">
+                    {% for repo in result.repositories %}
+                    <li><a href="https://github.com/{{ result.organization }}/{{ repo }}" target="_blank">{{ repo }}</a></li>
+                    {% endfor %}
+                </ul>
+            </div>
+
+            {% if result.common_libraries %}
+            <div class="card">
+                <h2>Common Libraries</h2>
+                <p>Libraries used across multiple repositories:</p>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Library</th>
+                            <th>Used By (Repos)</th>
+                            <th>Count</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for lib in result.common_libraries[:10] %}
+                        <tr>
+                            <td><code>{{ lib.library }}</code></td>
+                            <td>{{ lib.repositories | join(', ') }}</td>
+                            <td>{{ lib.used_by }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+
+            {% if result.vulnerabilities %}
+            <div class="card vuln-card">
+                <h2>Vulnerabilities Detected</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Library</th>
+                            <th>Vulnerabilities</th>
+                            <th>Fix Versions</th>
+                            <th>Used By</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for v in result.vulnerabilities %}
+                        <tr>
+                            <td><code>{{ v.library }}</code></td>
+                            <td><span class="badge badge-danger">{{ v.count }}</span></td>
+                            <td><code>{{ v.fix_versions | join(', ') }}</code></td>
+                            <td>{{ v.repositories | join(', ') }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+
+            {% if result.simulation %}
+            <div class="card">
+                <h2>Vulnerability Propagation Simulation</h2>
+                <p>If <strong>{{ result.simulation.library }}</strong> has a vulnerability:</p>
+                <ul>
+                    <li>Total impacted repositories: <strong>{{ result.simulation.total_impacted }}</strong></li>
+                    {% if result.simulation.impacted_repositories %}
+                    <li>Impacted: {{ result.simulation.impacted_repositories | join(', ') }}</li>
+                    {% endif %}
+                </ul>
+            </div>
+            {% endif %}
+
+            {% if result.network_analysis %}
+            <div class="card">
+                <h2>Network Analysis (Top 5 By Betweenness Centrality)</h2>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Node</th>
+                            <th>Centrality Score</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for node, score in result.network_analysis %}
+                        <tr>
+                            <td><code>{{ node }}</code></td>
+                            <td>{{ "%.4f"|format(score) }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% endif %}
+
+            {% if result.graph_image %}
+            <div class="card">
+                <h2>Dependency Graph Visualization</h2>
+                <img src="{{ url_for('static', filename='dependency_graph.png') }}"
+                     alt="Dependency Graph"
+                     class="graph-image">
+            </div>
+            {% endif %}
+
+            <div class="card">
+                <h2>Evaluation Metrics</h2>
+                <div class="metrics">
+                    <div class="metric">
+                        <span class="metric-label">Dependency Extraction</span>
+                        <div class="progress-bar">
+                            <div class="progress-fill" style="width: {{ result.evaluation.dependency_accuracy }}%"></div>
+                        </div>
+                        <span class="metric-value">{{ result.evaluation.dependency_accuracy }}%</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Vulnerability Detection</span>
+                        <div class="progress-bar">
+                            <div class="progress-fill vuln-fill" style="width: {{ result.evaluation.vulnerability_accuracy }}%"></div>
+                        </div>
+                        <span class="metric-value">{{ result.evaluation.vulnerability_accuracy }}%</span>
+                    </div>
+                    <div class="metric">
+                        <span class="metric-label">Propagation Coverage</span>
+                        <div class="progress-bar">
+                            <div class="progress-fill prop-fill" style="width: {{ result.evaluation.propagation_accuracy }}%"></div>
+                        </div>
+                        <span class="metric-value">{{ result.evaluation.propagation_accuracy }}%</span>
+                    </div>
+                    <div class="metric overall">
+                        <span class="metric-label">Overall Accuracy</span>
+                        <div class="progress-bar">
+                            <div class="progress-fill overall-fill" style="width: {{ result.evaluation.overall_accuracy }}%"></div>
+                        </div>
+                        <span class="metric-value">{{ result.evaluation.overall_accuracy }}%</span>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+        {% endif %}
+
+        <footer>
+            <p>RepoVulnGuard &mdash; Final Year Engineering Project</p>
+        </footer>
+    </div>
+</body>
+</html>
